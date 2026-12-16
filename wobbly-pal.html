@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wobbly Pal</title>
+<meta name="claude:search" content="A toy where a cartoon character with arms, legs and a head stands on a ledge and reacts to how you tilt your phone. Tilt slowly and he staggers and slides off the end, then dangles by his fingertips looking surprised; tilt fast and he topples. Flick the screen up to make him jump, pull down to crouch. Upside down he hangs from the ledge. Like a ragdoll physics toy.">
+<style>
+:root{--bg:#bfe6ff;--fg:#123;--btn:#ff7a1a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10203a;--fg:#eef}}
+:root[data-theme="dark"]{--bg:#10203a;--fg:#eef}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas{display:block;width:100%;height:100%}
+#st{position:fixed;top:calc(env(safe-area-inset-top,0px) + 14px);left:0;right:0;text-align:center;font-size:28px;font-weight:800}
+#hint{position:fixed;top:calc(env(safe-area-inset-top,0px) + 52px);left:0;right:0;text-align:center;font-size:13px;opacity:.7;padding:0 16px}
+#card{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:var(--bg)}
+#card h1{margin:0;font-size:40px}
+#card p{max-width:300px;margin:0}
+button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:14px 28px;background:var(--btn);color:#fff}
+#flip{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);left:50%;transform:translateX(-50%);padding:10px 20px;font-size:14px}
+[hidden]{display:none!important}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="st"></div><div id="hint">Tilt slowly to stagger, fast to topple. Flick up to jump, pull down to crouch.</div>
+<div id="card"><h1>Wobbly Pal</h1><p>Tilt your phone and he’ll stagger, slide off the ledge and dangle. Flick the screen to make him jump.</p><button id="go">Tap to start</button></div>
+<button id="flip" hidden>Flip upside down</button>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),st=document.getElementById('st'),hint=document.getElementById('hint');
+let W,H,dpr;
+function rs(){dpr=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr}
+addEventListener('resize',rs);rs();
+const cl=(v,a,b)=>Math.max(a,Math.min(b,v)),PI=Math.PI,OL='#2b1d12',wr=a=>Math.atan2(Math.sin(a),Math.cos(a));
+let sens=null,sim={r:0,flip:false},g0=null;
+let mode='stand',th=0,om=0,fp=0,dir=1,wait=0,t=0,px=0,vx=0,hx=0,py=0,vy=0,cr=0,crT=0,land=0,rr=0,pr=0;
+function onOri(e){if(e.beta!=null&&e.gamma!=null)sens=[e.beta*PI/180,e.gamma*PI/180]}
+document.getElementById('go').onclick=async()=>{
+  try{
+    if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){
+      if(await DeviceOrientationEvent.requestPermission()!=='granted')throw 0}
+    addEventListener('deviceorientation',onOri);
+  }catch(e){hint.textContent='Motion access was blocked. Open the page on its own, not inside an app.'}
+  document.getElementById('card').hidden=true;
+  setTimeout(()=>{if(!sens){document.getElementById('flip').hidden=false;hint.textContent='No tilt data. Drag sideways to tilt, flick up/down to jump/crouch.'}},1500);
+};
+document.getElementById('flip').onclick=()=>{sim.flip=!sim.flip};
+cv.addEventListener('pointerdown',e=>{g0={x:e.clientX,y:e.clientY,t:performance.now()}});
+addEventListener('pointermove',e=>{
+  if(!g0)return;const dy=e.clientY-g0.y;
+  if(!sens)sim.r=cl(-(e.clientX-g0.x)/150,-1.6,1.6);
+  crT=mode==='stand'&&dy>30?cl((dy-30)/120,0,1):0;
+});
+function endDrag(e){
+  if(!g0)return;const dy=e.clientY-g0.y,dt=Math.max(.03,(performance.now()-g0.t)/1000);
+  if(mode==='stand'&&py<=0){
+    if(cr>.25){vy=420+cr*380;py=1}
+    else if(dy<-50&&dt<.6){vy=cl((-dy/dt)*.6,500,950);py=1}
+  }
+  crT=0;g0=null;
+}
+addEventListener('pointerup',endDrag);addEventListener('pointercancel',endDrag);
+function getU(){
+  if(sens){const[b,g]=sens;return[-Math.cos(b)*Math.sin(g),Math.sin(b),Math.cos(b)*Math.cos(g)]}
+  const r=sim.r+(sim.flip?PI:0);return[Math.sin(r),Math.cos(r),0];
+}
+function toHang(x,thv,omv){mode='hang';hx=cl(x,-(W/2-62),W/2-62);vx=0;th=thv;om=omv;fp=0;py=vy=0;crT=0;wait=0}
+function step(dt){
+  t+=dt;
+  if(!sens&&!g0)sim.r*=Math.pow(.02,dt);
+  const[ux,uy]=getU(),roll=Math.atan2(ux,uy),lim=W/2-44,hl=lim-18;
+  rr+=(wr(roll-pr)/dt-rr)*.25;pr=roll;
+  const safe=Math.abs(roll)<.35&&uy>.5;
+  cr+=(crT-cr)*Math.min(1,dt*14);land=Math.max(0,land-dt*3);
+  if(mode==='hang'){
+    vx+=(-ux*500-4*vx)*dt;hx=cl(hx+vx*dt,-hl,hl);if(Math.abs(hx)>=hl)vx=0;
+    om+=(35*wr(roll-th)-1.1*om)*dt;th+=om*dt;
+    const end=Math.abs(hx)>=hl-1;
+    if(uy>.2&&!end){mode='stand';px=hx;vx=0;th=om=0;rr=0}
+    else if(uy>.6&&Math.abs(ux)<.2){wait+=dt;if(wait>.6){mode='stand';px=hx*.85;vx=0;th=om=0;py=1;vy=520;wait=0;rr=0}}
+    else wait=0;
+    return;
+  }
+  if(uy<-.25){toHang(px,roll,0);return}
+  vx+=(-ux*1000-2.5*vx)*dt;px+=vx*dt;
+  if(Math.abs(px)>lim){toHang(px,0,vx*.006);return}
+  if(py>0){vy-=2200*dt;py+=vy*dt;if(py<=0){py=0;if(vy<-250)land=.55;vy=0}}
+  if(mode==='stand'){
+    om+=(60*(-roll*.7-th)-4.5*om)*dt;th+=om*dt;
+    if(Math.abs(rr)>2.4&&Math.abs(roll)>.12&&uy>.3){mode='falling';dir=rr>0?-1:1;om=0}
+  }
+  if(mode==='falling'){fp+=dt/.75;if(fp>=1){fp=1;mode='down';wait=0}}
+  else if(mode==='down'){wait=safe?wait+dt:0;if(wait>.7)mode='rising'}
+  else if(mode==='rising'){if(!safe)mode='falling';else{fp-=dt/1.8;if(fp<=0){fp=0;mode='stand';th=om=0;rr=0}}}
+}
+function limb(x,y,a,b,l1,l2,s,col,w){
+  const x1=x+s*Math.sin(a)*l1,y1=y+Math.cos(a)*l1,x2=x1+s*Math.sin(b)*l2,y2=y1+Math.cos(b)*l2;
+  ctx.lineCap=ctx.lineJoin='round';
+  for(const[c,ww]of[[OL,w+6],[col,w]]){ctx.strokeStyle=c;ctx.lineWidth=ww;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
+  return[x2,y2];
+}
+function figure(){
+  const m=mode,wob=Math.min(1,Math.abs(th)*1.2+Math.abs(om)*.25),S=[1,-1],hg=m==='hang';
+  const air=py>0,c=m==='stand'?Math.max(cr,land):0,stag=Math.min(1,Math.abs(vx)/150),ph=px*.09;
+  let arm=[0,0],leg=[0,0],lb=[0,0];
+  S.forEach((s,i)=>{
+    if(m==='stand'){
+      arm[i]=air?2.6:.4+wob*1.9+Math.sin(t*14+i*2)*.2*wob;
+      leg[i]=air?.3:.15+Math.min(.45,Math.abs(th)*.5)+Math.sin(ph+i*PI)*.45*stag+.95*c;
+      lb[i]=air?-.1:(leg[i]-.95*c)*.5-.66*c;
+    }else{
+      if(m==='falling'){arm[i]=2.5+Math.sin(t*20+i*2)*.5;leg[i]=.5+Math.sin(t*16+i*3)*.3}
+      else if(hg){arm[i]=PI-.03;leg[i]=.1+Math.sin(t*3+i*2)*.1-om*.06}
+      else{arm[i]=1.2+Math.sin(t*10+i*2.1)*1;leg[i]=.4+Math.sin(t*9+i*3.3)*.5}
+      lb[i]=leg[i]*.5;
+    }
+  });
+  const hipY=m==='stand'?-((32*Math.cos(leg[0])+30*Math.cos(lb[0])+32*Math.cos(leg[1])+30*Math.cos(lb[1]))/2):-60;
+  S.forEach((s,i)=>{
+    const f=limb(s*9,hipY,leg[i],lb[i],32,30,s,'#1e3a8a',14);
+    ctx.fillStyle='#7a4a1e';ctx.strokeStyle=OL;ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(f[0]+s*5,f[1],12,6,0,0,2*PI);ctx.fill();ctx.stroke();
+  });
+  ctx.save();ctx.translate(0,hipY+60);
+  S.forEach((s,i)=>{
+    const h=limb(s*14,-118,arm[i],arm[i]-(hg?.07:.35),30,30,s,'#ffd9a0',11);
+    if(hg){ctx.strokeStyle=OL;ctx.lineWidth=7;ctx.lineCap='round';
+      for(const k of[-6,-2,2,6]){ctx.beginPath();ctx.moveTo(h[0]+k,h[1]-4);ctx.lineTo(h[0]+k,h[1]-14);ctx.stroke()}
+      ctx.strokeStyle='#ffd9a0';ctx.lineWidth=4;
+      for(const k of[-6,-2,2,6]){ctx.beginPath();ctx.moveTo(h[0]+k,h[1]-4);ctx.lineTo(h[0]+k,h[1]-14);ctx.stroke()}}
+    ctx.fillStyle='#ffd9a0';ctx.strokeStyle=OL;ctx.lineWidth=3;ctx.beginPath();ctx.arc(h[0],h[1],8,0,2*PI);ctx.fill();ctx.stroke();
+  });
+  ctx.lineCap='round';
+  ctx.strokeStyle=OL;ctx.lineWidth=40;ctx.beginPath();ctx.moveTo(0,-64);ctx.lineTo(0,-116);ctx.stroke();
+  ctx.strokeStyle='#3b82f6';ctx.lineWidth=34;ctx.stroke();
+  ctx.strokeStyle='#1e3a8a';ctx.lineWidth=34;ctx.beginPath();ctx.moveTo(0,-64);ctx.lineTo(0,-72);ctx.stroke();
+  const hy=-152,x=m==='down'||m==='rising';
+  ctx.fillStyle='#ffd9a0';ctx.strokeStyle=OL;ctx.lineWidth=4;
+  ctx.beginPath();ctx.arc(0,hy,30,0,2*PI);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#5a3a1e';ctx.beginPath();ctx.arc(0,hy,30,PI*1.08,PI*1.92);ctx.closePath();ctx.fill();
+  const pxp=cl(th*6,-4,4),er=hg?10:8;
+  [-11,11].forEach(ex=>{
+    if(x){ctx.strokeStyle=OL;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(ex-5,hy-8);ctx.lineTo(ex+5,hy+2);ctx.moveTo(ex+5,hy-8);ctx.lineTo(ex-5,hy+2);ctx.stroke()}
+    else{ctx.fillStyle='#fff';ctx.strokeStyle=OL;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(ex,hy-4,er,0,2*PI);ctx.fill();ctx.stroke();
+      ctx.fillStyle=OL;ctx.beginPath();ctx.arc(ex+pxp,hy-4,hg?2.5:3.5,0,2*PI);ctx.fill()}
+  });
+  ctx.strokeStyle=OL;ctx.fillStyle=OL;ctx.lineWidth=3;ctx.beginPath();
+  if(m==='falling'||hg||wob>.55||air){ctx.ellipse(0,hy+17,6,hg?9:8,0,0,2*PI);ctx.fill()}
+  else if(x){ctx.moveTo(-8,hy+20);ctx.quadraticCurveTo(0,hy+13,8,hy+20);ctx.stroke()}
+  else{ctx.arc(0,hy+8,10,.2,PI-.2);ctx.stroke()}
+  ctx.restore();
+}
+function draw(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const t0=document.documentElement.dataset.theme,dk=t0==='dark'||(t0!=='light'&&matchMedia('(prefers-color-scheme:dark)').matches);
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,dk?'#0b1530':'#8fd0ff');g.addColorStop(1,dk?'#1c3358':'#e4f5ff');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  const Sc=Math.min(W,H*.5)/340,gy=H*.8,cx=W/2,hg=mode==='hang',e=hg?0:Math.pow(fp,1.8);
+  ctx.fillStyle='#8a5a2b';ctx.fillRect(44,gy,W-88,34);
+  ctx.fillStyle=dk?'#2a5a2e':'#5cc45a';ctx.fillRect(44,gy,W-88,10);
+  if(!hg){ctx.fillStyle='rgba(0,0,0,.2)';ctx.beginPath();ctx.ellipse(cx+px,gy+10,(40+e*50)*Sc*(1-Math.min(.6,py/400)),6*Sc,0,0,2*PI);ctx.fill()}
+  ctx.save();
+  if(hg){ctx.translate(cx+hx,gy-4);ctx.scale(Sc,Sc);ctx.rotate(th);ctx.translate(0,180)}
+  else{ctx.translate(cx+px,gy-py);ctx.scale(Sc,Sc);ctx.translate(0,-16*e);ctx.rotate(th*(1-e)+dir*PI/2*e)}
+  figure();ctx.restore();
+  const wob=Math.min(1,Math.abs(th)*1.2+Math.abs(om)*.25),end=Math.abs(hx)>=W/2-63;
+  const msg=hg?(end?'Help!!':'Hanging on!'):{stand:py>0?'Wheee!':cr>.3?'Crouching':Math.abs(vx)>60?'Staggering…':wob>.5?'Whoa…':'Standing',falling:'Aaaah!',down:'Ow…',rising:'Getting up…'}[mode];
+  if(st.textContent!==msg)st.textContent=msg;
+}
+let last=performance.now();
+(function loop(ts){const dt=cl((ts-last)/1000,.001,.033);last=ts;step(dt);draw();requestAnimationFrame(loop)})(last);
+</script></body></html>
