@@ -34,7 +34,7 @@ function rs(){
 }
 addEventListener('resize',rs);addEventListener('orientationchange',()=>setTimeout(rs,250));rs();
 let sens=null,sim={r:0,flip:false},g0=null,UU=[0,1];
-let mode='stand',rot=0,rv=0,fp=0,dir=1,wait=0,t=0,vx=0,py=0,vy=0,cr=0,crT=0,land=0,rr=0,pr=0,mv=0,stillT=0,stuck=false,cq=0,cr0=0,pgt=0,grt=0,lean=0,crSnd=false,steps=0;
+let mode='stand',rot=0,rv=0,fp=0,dir=1,wait=0,t=0,vx=0,py=0,vy=0,cr=0,crT=0,land=0,rr=0,pr=0,mv=0,stillT=0,stuck=false,cq=0,cr0=0,pgt=0,grt=0,lean=0,crSnd=false,steps=0,full=true,hide=0,hsh=0,Sc=1;
 // ---- sound ----
 let ac=null,mute=false,lastSay=0;
 function snd(f0,f1,d,type='sine',vol=.25){
@@ -65,12 +65,12 @@ cv.addEventListener('pointerdown',e=>{g0={x:e.clientX,y:e.clientY,t:performance.
 const fu=e=>(e.clientX-g0.x)*UU[0]-(e.clientY-g0.y)*UU[1];
 addEventListener('pointermove',e=>{
   if(!g0)return;if(!sens)sim.r=cl(-(e.clientX-g0.x)/150,-1.6,1.6);
-  const f=fu(e);crT=mode==='stand'&&f<-30?cl((-f-30)/120,0,1):0;
+  const f=fu(e);crT=mode==='stand'&&full&&f<-30?cl((-f-30)/120,0,1):0;
 });
-function jump(v){vy=v;py=1;snd(300,1000,.35);say('Wheeeee!',2,1,true)}
+function jump(v){vy=v*Sc;py=1;snd(300,1000,.35);say('Wheeeee!',2,1,true)}
 function endDrag(e){
   if(!g0)return;const f=fu(e),dt=Math.max(.03,(performance.now()-g0.t)/1000);
-  if(mode==='stand'&&py<=0){if(cr>.25)jump(420+cr*380);else if(f>50&&dt<.6)jump(cl((f/dt)*.6,500,950))}
+  if(mode==='stand'&&full&&py<=0){if(cr>.25)jump(420+cr*380);else if(f>50&&dt<.6)jump(cl((f/dt)*.6,500,950))}
   crT=0;g0=null;
 }
 addEventListener('pointerup',endDrag);addEventListener('pointercancel',endDrag);
@@ -102,6 +102,9 @@ function step(dt){
   if(crT>.3&&!crSnd){crSnd=true;snd(520,300,.12,'triangle',.15)}if(crT===0)crSnd=false;
   const e=edgeInfo(),P=e.P,gx=-U[0],gy=U[1],gt=gx*e.tx+gy*e.ty,gn=gx*e.nx+gy*e.ny;
   grt+=((gt-pgt)/dt-grt)*.25;pgt=gt;
+  full=ei===0&&mode!=='hang'&&mode!=='climb'&&gn<=.15;
+  hide+=((full?0:1)-hide)*Math.min(1,dt*8);
+  if(ei!==0&&(mode==='falling'||mode==='down'||mode==='rising')){mode='stand';fp=0;rv=0}
   if(mode==='climb'){cq+=dt/1.1;if(cq>=1){mode='stand';stuck=true;rot=e.ea;rv=0;vx=0;say('Phew!',1.6,1,true)}return}
   const away=gn>(mode==='hang'?0:.15);
   if(mode==='hang'){if(!away){mode='stand';stuck=false}}
@@ -110,15 +113,15 @@ function step(dt){
   if(mv>.9)stuck=false;
   if(mode==='hang'){
     rv+=(35*wr(roll-rot)-1.1*rv)*dt;rot+=rv*dt;
-    const a=Math.abs(gt)>.1?600*(gt-.1*Math.sign(gt)):0;vx+=(a-4*vx)*dt;
+    const a=Math.abs(gt)>.1?600*Sc*(gt-.1*Math.sign(gt)):0;vx+=(a-4*vx)*dt;
     if(stillT>2.5){mode='climb';cq=0;cr0=rot;say('Hup!',1.6,1,true);snd(200,520,.25,'triangle')}
   }else{
-    const a=Math.abs(gt)>.1?1100*(gt-.1*Math.sign(gt)):0;vx+=(a-2.5*vx)*dt;
-    if(Math.abs(vx)>220&&performance.now()-lastSay>3500)say('Whoa oh oh!',1.6);
-    if(py>0){vy-=2200*dt;py+=vy*dt;if(py<=0){py=0;if(vy<-250){land=.55;snd(140,50,.18,'sine',.4)}vy=0}}
+    const a=Math.abs(gt)>.1?1100*Sc*(gt-.1*Math.sign(gt)):0;vx+=(a-2.5*vx)*dt;
+    if(Math.abs(vx)>220*Sc&&performance.now()-lastSay>3500)say('Whoa oh oh!',1.6);
+    if(py>0){vy-=2200*Sc*dt;py+=vy*dt;if(py<=0){py=0;if(vy<-250*Sc){land=.55;snd(140,50,.18,'sine',.4)}vy=0}}
     const ln=mode==='stand'?cl(-.7*wr(roll-e.ea),-1.1,1.1):0;
     rv+=(60*wr(e.ea+ln-rot)-4.5*rv)*dt;rot+=rv*dt;
-    if(mode==='stand'&&Math.abs(rr)>2.4&&-gn>.3){
+    if(mode==='stand'&&full&&Math.abs(rr)>2.4&&-gn>.3){
       mode='falling';dir=Math.sign(gt+.25*grt)||(rr>0?-1:1);rv=0;say('Whoa!',1.7,1,true);snd(700,200,.5,'sawtooth',.12)}
     const safe=-gn>.5&&Math.abs(gt)<.3;
     if(mode==='falling'){fp+=dt/.75;if(fp>=1){fp=1;mode='down';wait=0;snd(110,40,.25,'sine',.5);say('Ouch!',1.5,1,true)}}
@@ -133,9 +136,9 @@ function limb(x,y,a,b,l1,l2,sd,col,w){
   for(const[c,ww]of[[OL,w+6],[col,w]]){ctx.strokeStyle=c;ctx.lineWidth=ww;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
   return[x2,y2];
 }
-function figure(){
+function figure(part){
   const m=mode,wob=Math.min(1,Math.abs(lean)*1.2+Math.abs(rv)*.25),S=[1,-1],q=cq*cq*(3-2*cq),hg=m==='hang'||(m==='climb'&&cq<.5);
-  const air=py>0,c=m==='stand'?Math.max(cr,land):0,stag=Math.min(1,Math.abs(vx)/150),ph=s*.09;
+  const air=py>0,c=m==='stand'?Math.max(cr,land):0,stag=Math.min(1,Math.abs(vx)/(150*Sc)),ph=s*.09;
   let arm=[0,0],leg=[0,0],lb=[0,0];
   S.forEach((sd,i)=>{
     if(m==='stand'){
@@ -152,11 +155,13 @@ function figure(){
   });
   const hipY=m==='stand'?-((32*Math.cos(leg[0])+30*Math.cos(lb[0])+32*Math.cos(leg[1])+30*Math.cos(lb[1]))/2):-60;
   S.forEach((sd,i)=>{
+    if(part==='head')return;
     const f=limb(sd*9,hipY,leg[i],lb[i],32,30,sd,'#1e3a8a',14);
     ctx.fillStyle='#7a4a1e';ctx.strokeStyle=OL;ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(f[0]+sd*5,f[1],12,6,0,0,2*PI);ctx.fill();ctx.stroke();
   });
   ctx.save();ctx.translate(0,hipY+60);
   S.forEach((sd,i)=>{
+    if(part==='head')return;
     const h=limb(sd*14,-118,arm[i],arm[i]-(hg?.07:.35),30,30,sd,'#ffd9a0',11);
     if(hg){ctx.lineCap='round';
       for(const[col,w]of[[OL,7],['#ffd9a0',4]]){ctx.strokeStyle=col;ctx.lineWidth=w;
@@ -164,9 +169,11 @@ function figure(){
     ctx.fillStyle='#ffd9a0';ctx.strokeStyle=OL;ctx.lineWidth=3;ctx.beginPath();ctx.arc(h[0],h[1],8,0,2*PI);ctx.fill();ctx.stroke();
   });
   ctx.lineCap='round';
-  ctx.strokeStyle=OL;ctx.lineWidth=40;ctx.beginPath();ctx.moveTo(0,-64);ctx.lineTo(0,-116);ctx.stroke();
+  if(part!=='head'){ctx.strokeStyle=OL;ctx.lineWidth=40;ctx.beginPath();ctx.moveTo(0,-64);ctx.lineTo(0,-116);ctx.stroke();
   ctx.strokeStyle='#3b82f6';ctx.lineWidth=34;ctx.stroke();
-  ctx.strokeStyle='#1e3a8a';ctx.lineWidth=34;ctx.beginPath();ctx.moveTo(0,-64);ctx.lineTo(0,-72);ctx.stroke();
+  ctx.strokeStyle='#1e3a8a';ctx.lineWidth=34;ctx.beginPath();ctx.moveTo(0,-64);ctx.lineTo(0,-72);ctx.stroke();}
+  hsh=hipY+60;
+  if(part==='body'){ctx.restore();return}
   const hy=-152,x=m==='down'||m==='rising',sur=m==='hang';
   ctx.fillStyle='#ffd9a0';ctx.strokeStyle=OL;ctx.lineWidth=4;
   ctx.beginPath();ctx.arc(0,hy,30,0,2*PI);ctx.fill();ctx.stroke();
@@ -190,21 +197,27 @@ function draw(){
   ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
   ctx.lineJoin='miter';ctx.strokeStyle='#8a5a2b';ctx.lineWidth=M;ctx.strokeRect(M/2,M/2,W-M,H-M);
   ctx.strokeStyle=dk?'#2a5a2e':'#5cc45a';ctx.lineWidth=6;ctx.strokeRect(M-3,M-3,W-2*M+6,H-2*M+6);
-  const Sc=Math.min(W,H)/340*.9,e=edgeInfo(),hg=mode==='hang',ep=(hg||mode==='climb'||mode==='stand')?0:Math.pow(fp,1.8);
+  Sc=Math.min(1.5,Math.min(W,H)/340*.9);const e=edgeInfo(),hg=mode==='hang',ep=(hg||mode==='climb'||mode==='stand')?0:Math.pow(fp,1.8);
   lean=hg?wr(rot-Math.atan2(UU[0],UU[1])):wr(rot-e.ea);
-  if(!hg&&mode!=='climb'){
+  if(!hg&&mode!=='climb'&&hide<.5){
     ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.ea);ctx.fillStyle='rgba(0,0,0,.2)';
     ctx.beginPath();ctx.ellipse(0,-3,(40+ep*50)*Sc*(1-Math.min(.6,py/400)),6*Sc,0,0,2*PI);ctx.fill();ctx.restore();
   }
-  ctx.save();
-  if(hg){ctx.translate(e.x,e.y);ctx.scale(Sc,Sc);ctx.rotate(rot);ctx.translate(0,180)}
-  else if(mode==='climb'){
-    const q=cq*cq*(3-2*cq),off=(1-q)*180*Sc;
-    ctx.translate(e.x-Math.sin(cr0)*off,e.y+Math.cos(cr0)*off);ctx.rotate(cr0+wr(e.ea-cr0)*q);ctx.scale(Sc,Sc);
-  }else{
-    ctx.translate(e.x+e.nx*(py+16*ep*Sc),e.y+e.ny*(py+16*ep*Sc));ctx.rotate(rot+dir*PI/2*ep);ctx.scale(Sc,Sc);
-  }
-  figure();ctx.restore();
+  const r0=rot+dir*PI/2*ep,rp=rot+.5*wr(Math.atan2(UU[0],UU[1])-rot),ho=(26+(mode==='climb'?34*Math.sin(PI*cq):0))*Sc,h=hide;
+  const hd=[e.x+e.nx*ho,e.y+e.ny*ho],p0=[e.x+e.nx*(py+16*ep*Sc),e.y+e.ny*(py+16*ep*Sc)],lp=(a,b)=>a+(b-a)*h;
+  const rb=r0+wr(e.ea-r0)*h,pb=[lp(p0[0],hd[0]-Math.sin(rb)*152*Sc),lp(p0[1],hd[1]+Math.cos(rb)*152*Sc)];
+  ctx.save();if(h>.001){ctx.beginPath();ctx.rect(M,M,W-2*M,H-2*M);ctx.clip()}
+  ctx.translate(pb[0],pb[1]);ctx.rotate(rb);ctx.scale(Sc,Sc);figure('body');ctx.restore();
+  const yy=(hsh-152)*Sc,hf=[p0[0]-yy*Math.sin(r0),p0[1]+yy*Math.cos(r0)],hc=[lp(hf[0],hd[0]),lp(hf[1],hd[1])],rh=r0+wr(rp-r0)*h,d2=(152-hsh)*Sc;
+  ctx.save();if(h>.001){ctx.beginPath();ctx.rect(M,M,W-2*M,H-2*M);ctx.clip()}
+  ctx.translate(hc[0]-d2*Math.sin(rh),hc[1]+d2*Math.cos(rh));ctx.rotate(rh);ctx.scale(Sc,Sc);figure('head');ctx.restore();
+  if(h>.05){
+    ctx.save();ctx.globalAlpha=Math.min(1,h*1.5);ctx.lineCap='round';
+    [1,-1].forEach((sd,i)=>{
+      const sh=4*Sc*Math.sin(s*.08+i*PI)*Math.min(1,Math.abs(vx)/(100*Sc)),cx0=e.x+e.tx*(sd*32*Sc+sh),cy0=e.y+e.ty*(sd*32*Sc+sh);
+      for(const[col,w]of[[OL,7*Sc],['#ffd9a0',4*Sc]]){ctx.strokeStyle=col;ctx.lineWidth=w;
+        for(const k of[-6,-2,2,6]){const ox=cx0+e.tx*k*Sc,oy=cy0+e.ty*k*Sc;ctx.beginPath();ctx.moveTo(ox-e.nx*4*Sc,oy-e.ny*4*Sc);ctx.lineTo(ox+e.nx*13*Sc,oy+e.ny*13*Sc);ctx.stroke()}}
+    });ctx.restore()}
   const wob=Math.min(1,Math.abs(lean)*1.2+Math.abs(rv)*.25);
   const msg={stand:py>0?'Wheee!':cr>.3?'Crouching':Math.abs(vx)>60?'Sliding…':wob>.5?'Whoa…':'Standing',falling:'Aaaah!',down:'Ow…',rising:'Getting up…',hang:stillT>1.2?'Time to climb…':'Hanging on!',climb:'Hup!'}[mode];
   if(st.textContent!==msg)st.textContent=msg;
